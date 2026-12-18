@@ -1,19 +1,21 @@
-#!/bin/sh
-# usage: bash <(curl -fsSL https://raugfer.com/opencode)
+#!/bin/bash
+# Usage: bash <(curl -fsSL https://raugfer.com/opencode)
 . /etc/os-release
-WORKSPACE=$(basename "$PWD")
+docker build -t "$ID-curl:$VERSION_ID" - <<EOF
+FROM $ID:$VERSION_ID
+RUN apt-get update \
+	&& DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends curl ca-certificates \
+	&& rm -rf /var/lib/apt/lists/*
+EOF
+mkdir -p .git
 exec docker run \
 	-it \
 	--rm \
 	--security-opt=no-new-privileges \
 	--cap-drop=ALL \
-	--cap-add=CHOWN \
-	--cap-add=DAC_OVERRIDE \
-	--cap-add=FOWNER \
-	--cap-add=SETGID \
-	--cap-add=SETUID \
-	-v $PWD/:/workspaces/$WORKSPACE/ \
-	-v $PWD/.git/:/workspaces/$WORKSPACE/.git/:ro \
-	-w /workspaces/$WORKSPACE/ \
-	$ID:$VERSION_ID \
-	bash -c "apt-get update && apt-get upgrade -y && apt-get install -y curl build-essential git gosu pkg-config unzip xz-utils zip wget && exec gosu ubuntu bash -c 'curl -fsSL https://opencode.ai/v2/install | bash && exec bash -ic opencode'"
+	--user "$(id -u):$(id -g)" \
+	-v "$PWD":/workspace \
+	-v "$PWD"/.git:/workspace/.git:ro \
+	-w /workspace \
+	"$ID-curl:$VERSION_ID" \
+	bash -c 'curl -fsSL https://opencode.ai/v2/install | bash && exec bash -ic opencode'
