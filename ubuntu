@@ -1,14 +1,19 @@
-#!/bin/sh
-# usage: bash <(curl -fsSL https://raugfer.com/ubuntu)
+#!/bin/bash
+# Usage: bash <(curl -fsSL https://raugfer.com/ubuntu)
 . /etc/os-release
-WORKSPACE=$(basename "$PWD")
-GID=$(getent group docker | cut -d: -f3)
+docker build -t "$ID-sudo:$VERSION_ID" - <<EOF
+FROM $ID:$VERSION_ID
+RUN apt-get update \
+	&& DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends sudo \
+	&& rm -rf /var/lib/apt/lists/*
+RUN echo 'ubuntu ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/ubuntu
+EOF
 exec docker run \
 	-it \
 	--rm \
-	-v /var/run/docker.sock:/var/run/docker.sock \
-	-v $PWD/:/workspaces/$WORKSPACE/ \
-	-w /workspaces/$WORKSPACE/ \
-	-e TERM=$TERM \
-	$ID:$VERSION_ID \
-	bash -c "apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends docker.io gosu sudo && groupmod -g "$GID" docker && usermod -aG docker,sudo ubuntu && echo 'ubuntu ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/ubuntu && exec gosu ubuntu bash"
+	--user "$(id -u):$(id -g)" \
+	--group-add "$(getent group sudo | cut -d: -f3)" \
+	-v "$PWD":/workspace \
+	-w /workspace \
+	-e TERM="$TERM" \
+	"$ID-sudo:$VERSION_ID"
